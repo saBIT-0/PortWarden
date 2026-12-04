@@ -1,59 +1,84 @@
 # PortWarden
 
+A small terminal app that shows what is listening on your machine's network ports and lets you stop it.
+
 [![CI](https://github.com/saBIT-0/PortWarden/actions/workflows/ci.yml/badge.svg)](https://github.com/saBIT-0/PortWarden/actions/workflows/ci.yml)
 
-Interactive terminal UI for inspecting and managing local listening ports and processes. Built with [Bubble Tea](https://github.com/charmbracelet/bubbletea), [Bubbles](https://github.com/charmbracelet/bubbles) and [Lip Gloss](https://github.com/charmbracelet/lipgloss).
+![PortWarden listing listening ports on Windows](docs/screenshot.png)
 
-![Demo](./demo.gif)
+## What is this?
 
-## Features
+You start a dev server and it dies with `address already in use`. Something is holding the port, but what? The usual routine is `netstat -ano | findstr :3000` on Windows or `lsof -i :3000` on macOS and Linux, then copying a PID, then `taskkill` or `kill`.
 
-- Lists listening TCP and UDP ports, sorted by port, with PID, process name, RSS memory (MB), full command line and working directory
-- Auto-refresh every 2 seconds; the cursor stays on the same row
-- Live filter by port, process name or command
-- Detail panel with the full command and working directory of the selected row
-- Terminate (`SIGTERM`) or kill (`SIGKILL`) the selected process, always with a confirmation prompt
-- Runs on Linux, macOS and Windows
+PortWarden puts that whole routine on one screen: a live list of every listening port with the process behind it, a search box, and a key that stops the process. No flags to remember.
 
-## Installation
+It is written in Go, built on [Bubble Tea](https://github.com/charmbracelet/bubbletea), and runs on Linux, macOS and Windows.
 
-Requires Go 1.23 or newer.
+## What you get
+
+- Every listening TCP port and every bound UDP port, sorted by port number
+- PID, process name, memory (RSS in MB), full command line and working directory for each one
+- A refresh every 2 seconds that leaves your selection where it is
+- Live filtering: press `/` and type a port, a process name or part of a command
+- A detail panel under the table with the complete command and working directory of the selected row
+- `x` to terminate a process, `X` to kill it. Both ask for confirmation first
+
+## Install
+
+You need Go 1.23 or newer.
 
 ```sh
 go install github.com/saBIT-0/PortWarden@latest
 ```
 
-Or build from source:
+This puts a `PortWarden` binary into your Go bin directory (`~/go/bin`, or `%USERPROFILE%\go\bin` on Windows). Make sure that directory is on your `PATH`.
+
+To build it yourself:
 
 ```sh
 git clone https://github.com/saBIT-0/PortWarden.git
 cd PortWarden
 go build -o PortWarden .
-./PortWarden
 ```
 
-On Windows use `go build -o PortWarden.exe .` and run `PortWarden.exe`.
+On Windows use `go build -o PortWarden.exe .` instead.
 
-## Usage
+## Run
 
-Run `PortWarden` in a terminal. Information about processes owned by other users (PID, command line, working directory) may be unreadable without elevated privileges; such values are shown as `N/A`. Run with `sudo` (or as Administrator) to see everything and to signal processes you do not own.
+```sh
+PortWarden
+```
 
-On Windows both `x` and `X` terminate the process immediately, as POSIX signals are not available.
+Or, from the project folder, without building: `go run .`
 
-## Key bindings
+On Windows, use Windows Terminal or PowerShell. Some other terminals, such as the default Git Bash window, may not draw full-screen apps like this one properly.
 
-| Key | Action |
+## Keys
+
+| Key | What it does |
 | --- | --- |
-| `↑` / `↓`, `k` / `j` | Move selection |
-| `PgUp` / `PgDn` | Move by page |
-| `Home` / `g`, `End` / `G` | Jump to first / last row |
-| `/` | Start live filtering (port, name or command) |
-| `Enter` | Accept the filter and return to the table |
-| `Esc` | Clear the filter (also cancels a confirmation prompt) |
-| `x` | Terminate selected process (`SIGTERM`), asks for confirmation |
-| `X` | Kill selected process (`SIGKILL`), asks for confirmation |
-| `y` / `n` | Confirm / cancel the prompt |
+| `↑` `↓` or `k` `j` | Move the selection |
+| `PgUp` `PgDn` | Move a page at a time |
+| `Home` `g` / `End` `G` | Jump to the first / last row |
+| `/` | Start filtering by port, name or command |
+| `Enter` | Keep the filter and go back to the table |
+| `Esc` | Clear the filter, or cancel a confirmation |
+| `x` | Terminate the selected process (SIGTERM), asks `y/n` first |
+| `X` | Kill the selected process (SIGKILL), asks `y/n` first |
 | `q`, `Ctrl+C` | Quit |
+
+## Why do I see so many N/A?
+
+Reading another process's name, memory, command line or working directory needs permission. Without it PortWarden shows `N/A` instead of failing, as in the screenshot where most system processes are masked.
+
+Start the terminal as Administrator (Windows) or run with `sudo` (Linux, macOS) to see more. A few protected system processes stay hidden even then. The same goes for stopping a process: you can only stop your own unless you have elevated rights.
+
+## Good to know
+
+- UDP has no real "listening" state. PortWarden lists UDP sockets that are bound to a local port and not connected to a remote address.
+- If the same port is open on both IPv4 and IPv6, it shows up once.
+- On Windows there are no POSIX signals, so `x` and `X` both end the process right away.
+- PortWarden refuses to signal its own process.
 
 ## Development
 
@@ -63,18 +88,14 @@ go test -race ./...
 go build -o PortWarden .
 ```
 
-Project layout:
-
 | Path | Responsibility |
 | --- | --- |
-| `main.go` | Wires the scanner into the UI and starts the alt-screen program |
-| `internal/scanner` | All system access: listening sockets, process details, sending signals (via [gopsutil](https://github.com/shirou/gopsutil)) |
-| `internal/ui` | Bubble Tea model: table, filter, detail panel, confirmations, help |
+| `main.go` | Connects the scanner to the UI and starts the full-screen program |
+| `internal/scanner` | All system access: listing sockets, reading process details, sending signals (via [gopsutil](https://github.com/shirou/gopsutil)) |
+| `internal/ui` | The Bubble Tea model: table, filter, detail panel, confirmations, help line |
 
-Development rules are described in [CLAUDE.md](./CLAUDE.md). CI runs `go vet` and `go test -race` and builds on Linux, macOS and Windows.
+The scanner functions are handed to the UI as arguments, so the UI tests run against fake data and never touch your real processes.
 
-To re-record the demo GIF install [VHS](https://github.com/charmbracelet/vhs) and run:
+Coding rules for this repo live in [CLAUDE.md](./CLAUDE.md). CI runs `go vet` and `go test -race` and builds on Linux, macOS and Windows.
 
-```sh
-vhs demo.tape
-```
+`demo.tape` is a [VHS](https://github.com/charmbracelet/vhs) script for recording a demo GIF: `vhs demo.tape`.
