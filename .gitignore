@@ -1,0 +1,30 @@
+# Binaries
+/PortWarden
+/PortWarden.exe
+/bin/
+/dist/
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+
+# Test and coverage output
+*.test
+*.out
+coverage.*
+
+# Go workspace
+go.work
+go.work.sum
+
+# Dependencies (if vendoring is not used)
+vendor/
+
+# Environment and secrets
+.env
+
+# IDE and OS files
+.idea/
+.vscode/
+.DS_Store
